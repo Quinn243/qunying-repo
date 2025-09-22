@@ -1,0 +1,75 @@
+# GSM8K奖励模型训练配置文件
+# 基于verl框架的PRIME算法训练奖励模型
+
+# 数据配置
+data:
+  train_files: ~/data/gsm8k/train.parquet
+  val_files: ~/data/gsm8k/test.parquet
+  train_batch_size: 16
+  max_prompt_length: 512
+  max_response_length: 256
+  filter_overlong_prompts: true
+  filter_accuracy: false
+  accuracy_lower_bound: 0.0
+  accuracy_upper_bound: 1.0
+  oversample_factor: 1
+
+# 模型配置
+actor_rollout_ref:
+  model:
+    path: Qwen/Qwen2.5-0.5B-Instruct
+    use_remove_padding: true
+    enable_gradient_checkpointing: true
+  actor:
+    optim:
+      lr: 5e-7
+    ppo_mini_batch_size: 16
+    ppo_micro_batch_size_per_gpu: 2
+    use_kl_loss: false
+    fsdp_config:
+      param_offload: true
+      optimizer_offload: true
+  rollout:
+    name: vllm
+    log_prob_micro_batch_size_per_gpu: 16
+    tensor_model_parallel_size: 1
+    n: 1
+    gpu_memory_utilization: 0.7
+  ref:
+    log_prob_micro_batch_size_per_gpu: 16
+
+# 算法配置
+algorithm:
+  adv_estimator: rloo
+  use_kl_in_reward: false
+
+# 奖励模型配置
+reward_model:
+  model:
+    path: Qwen/Qwen2.5-0.5B-Instruct
+    seed: 2024
+    update: after
+    beta_train: 0.05
+    optim:
+      lr: 1e-6
+      grad_clip: 10.0
+    input_tokenizer: null
+  micro_batch_size_per_gpu: 2
+  mini_batch_size: 16
+
+# 自定义奖励函数
+custom_reward_function:
+  path: gsm8k_rm_training/gsm8k_reward_function.py
+  name: compute_score
+
+# 训练器配置
+trainer:
+  val_before_train: false
+  logger: ["console", "wandb"]
+  project_name: "qunying-gsm8k-rm"
+  experiment_name: "Qwen2.5-0.5B-Instruct-gsm8k-rm"
+  n_gpus_per_node: 1
+  nnodes: 1
+  save_freq: 10
+  test_freq: 5
+  total_epochs: 5
